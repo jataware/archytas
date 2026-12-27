@@ -1,6 +1,10 @@
 """
 Tests for PythonTool functionality.
 """
+import sys
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
+
 import pytest
 from archytas.tools import PythonTool
 from archytas.react import ReActAgent
@@ -58,8 +62,27 @@ class TestPythonToolBasic:
         """Test PythonTool handles exceptions."""
         py_tool = PythonTool()
 
-        with pytest.raises(Exception):
-            await py_tool.run.run(args={"code": "raise ValueError('test error')"})
+        with pytest.raises(Exception, match="test error"):
+            await py_tool.run.run(args={"code": "raise ValueError('test error')"}, self_ref=py_tool)
+
+    @pytest.mark.parametrize("code", ["import sys; sys.exit(2)", "raise SystemExit(2)"])
+    def test_system_exit_is_a_recoverable_tool_error(self, code):
+        py_tool = PythonTool()
+        with pytest.raises(Exception) as exc:
+            py_tool.run(code)
+
+        error = exc.value.args[0]
+        assert error["type"] == "SystemExit"
+        assert error["message"] == "2"
+        assert py_tool.run("print(42)") == "42\n"
+
+    def test_keyboard_interrupt_propagates_and_restores_streams(self):
+        py_tool = PythonTool()
+        with redirect_stdout(StringIO()) as stdout, redirect_stderr(StringIO()) as stderr:
+            with pytest.raises(KeyboardInterrupt):
+                py_tool.run("raise KeyboardInterrupt")
+            assert sys.stdout is stdout
+            assert sys.stderr is stderr
 
 
 class TestPythonToolWithAgent:

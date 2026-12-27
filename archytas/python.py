@@ -1,5 +1,5 @@
-import sys
 import traceback
+from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 from types import ModuleType
 from typing import Any
@@ -43,25 +43,20 @@ class Python:
         # capture any stdout/stderr from the script
         captured_stdout = StringIO()
         captured_stderr = StringIO()
-        sys.stdout = captured_stdout
-        sys.stderr = captured_stderr
 
         # save the script text
         self.all_scripts.append(script)
 
         # run the script
         try:
-            exec(script, self.locals)
-        except Exception as e:
+            with redirect_stdout(captured_stdout), redirect_stderr(captured_stderr):
+                exec(script, self.locals)
+        except (Exception, SystemExit) as e:
             exception_info = {
                 'type'      : type(e).__name__,
                 'message'   : str(e),
                 'traceback' : traceback.format_exc()
             }
-
-        # restore stdout/stderr
-        sys.stdout = sys.__stdout__
-        sys.stderr = sys.__stderr__
 
         return {
             "stdout"    : captured_stdout.getvalue(),
